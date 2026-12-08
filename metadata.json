@@ -1,0 +1,6 @@
+{
+  "name": "SocialPilot AI",
+  "description": "Instagram Management, AI Content Strategy, Manual Video Editing SaaS & Interactive 3D Virtual Office by Lucky Sir.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

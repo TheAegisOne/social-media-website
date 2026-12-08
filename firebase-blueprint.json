@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user profile for Owner (Lucky Sir), Employees (Managers, Video Editors, Social Media Managers, Customer Support), and Customers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "video_editor", "social_media_manager", "customer_support", "customer"]
+        },
+        "isSuperAdmin": { "type": "boolean" },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "blocked", "suspended", "terminated"]
+        },
+        "employeeId": { "type": "string", "maxLength": 32, "pattern": "^SP-EMP-[0-9]{4}$" },
+        "jobTitle": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 80 },
+        "joiningDate": { "type": "string", "maxLength": 40 },
+        "permissions": { "type": "array" },
+        "assignedManagerId": { "type": "string", "maxLength": 128 },
+        "assignedEditorId": { "type": "string", "maxLength": 128 },
+        "assignedEditorName": { "type": "string", "maxLength": 120 },
+        "subscriptionPlanId": { "type": "string", "maxLength": 64 },
+        "subscriptionPlanName": { "type": "string", "maxLength": 80 },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["none", "pending", "active", "expired"]
+        },
+        "aiUsageCount": { "type": "number" },
+        "aiMonthlyQuota": { "type": "number" },
+        "onboardingCompleted": { "type": "boolean" },
+        "onboarding": { "type": "object" },
+        "instagramConnection": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "EmployeeDirectoryIndex": {
+      "title": "Employee Directory Lookup",
+      "description": "Maps unique permanent Employee IDs (SP-EMP-XXXX) to employee email for login resolution without exposing private PII.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "maxLength": 32, "pattern": "^SP-EMP-[0-9]{4}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "terminated"] }
+      },
+      "required": ["employeeId", "email", "status"]
+    },
+    "EmployeeInvitation": {
+      "title": "Employee Onboarding Invitation",
+      "description": "Single-use expiring invitation token and joining letter metadata created by the Owner.",
+      "type": "object",
+      "properties": {
+        "tokenHash": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]+$" },
+        "employeeId": { "type": "string", "maxLength": 32, "pattern": "^SP-EMP-[0-9]{4}$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["manager", "video_editor", "social_media_manager", "customer_support"] },
+        "jobTitle": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 80 },
+        "joiningDate": { "type": "string", "maxLength": 40 },
+        "authorizedRepresentative": { "type": "string", "maxLength": 120 },
+        "joiningLetterApproved": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenHash", "employeeId", "employeeName", "email", "role", "jobTitle", "department", "joiningDate", "status", "expiresAt", "createdBy", "createdAt"]
+    },
+    "AiAgent": {
+      "title": "AI Operations Agent",
+      "description": "Owner-configurable AI agent workstation with real execution status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "assignedTask": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Working", "Idle", "Waiting", "Completed", "Needs Attention"] },
+        "totalRuns": { "type": "number" },
+        "lastRunAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "department", "assignedTask", "status", "totalRuns", "updatedAt"]
+    },
+    "EditingRequest": {
+      "title": "Manual Video Editing Request",
+      "description": "Customer manual video editing workflow with original uploads, editor assignment, edited versions, and revision history.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "instructions": { "type": "string", "minLength": 4, "maxLength": 4000 },
+        "rawFiles": { "type": "array" },
+        "editedVersions": { "type": "array" },
+        "revisionHistory": { "type": "array" },
+        "assignedEditorId": { "type": "string", "maxLength": 128 },
+        "assignedEditorName": { "type": "string", "maxLength": 120 },
+        "assignedManagerId": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "In Progress", "Under Review", "Revision Requested", "Completed", "Needs Attention"]
+        },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "progressPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "title", "instructions", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "Manual UPI Payment Request",
+      "description": "Customer UPI QR payment submission awaiting Owner verification.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "maxLength": 80 },
+        "amountInr": { "type": "number" },
+        "utrNumber": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentDate": { "type": "string", "maxLength": 40 },
+        "screenshotPath": { "type": "string", "maxLength": 400 },
+        "screenshotUrl": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Pending", "Under Review", "Verified", "Rejected", "Suspicious"] },
+        "reviewNotes": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "customerEmail", "planId", "planName", "amountInr", "utrNumber", "paymentDate", "status", "createdAt", "updatedAt"]
+    },
+    "UtrRegistry": {
+      "title": "UTR Deduplication Record",
+      "description": "Prevents duplicate UTR payment submissions.",
+      "type": "object",
+      "properties": {
+        "utrNumber": { "type": "string", "maxLength": 64 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "paymentRequestId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["utrNumber", "customerId", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "Customer Support Ticket",
+      "description": "Support conversations between customers and authorized support staff or owner.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "minLength": 4, "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"] },
+        "assignedTo": { "type": "string", "maxLength": 128 },
+        "replies": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AiGeneration": {
+      "title": "AI Content Studio Generation Record",
+      "description": "Persisted record of real AI generation output for a customer.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128 },
+        "toolType": { "type": "string", "maxLength": 64 },
+        "language": { "type": "string", "enum": ["English", "Hindi", "Hinglish"] },
+        "tone": { "type": "string", "maxLength": 40 },
+        "length": { "type": "string", "enum": ["Short", "Medium", "Long"] },
+        "topic": { "type": "string", "maxLength": 600 },
+        "output": { "type": "string", "maxLength": 15000 },
+        "status": { "type": "string", "enum": ["Completed", "Needs Attention"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "toolType", "language", "tone", "length", "topic", "output", "status", "createdAt"]
+    },
+    "WorkTask": {
+      "title": "Department & Employee Work Task",
+      "description": "Tasks assigned to employees across SocialPilot AI departments.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "department": { "type": "string", "maxLength": 80 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Under Review", "Revision Requested", "Completed", "Needs Attention"] },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "department", "priority", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Company Audit Log",
+      "description": "Immutable record of sensitive Owner, Manager, Employee, and Payment actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetType", "targetId", "details", "createdAt"]
+    },
+    "CompanySettings": {
+      "title": "Company Settings & Payment Configuration",
+      "description": "Owner-managed UPI QR code, receiver details, and editable subscription plan pricing.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "maxLength": 100 },
+        "founderName": { "type": "string", "maxLength": 100 },
+        "upiQrUrl": { "type": "string", "maxLength": 2000 },
+        "upiReceiverName": { "type": "string", "maxLength": 120 },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "qrPaymentsEnabled": { "type": "boolean" },
+        "plans": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "founderName", "qrPaymentsEnabled", "plans", "updatedAt"]
+    },
+    "EmailDeliveryLog": {
+      "title": "Transactional Email Delivery Log",
+      "description": "Immutable record of every automated employee invitation and joining-letter PDF email attempt.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "employeeId": { "type": "string", "maxLength": 32 },
+        "template": { "type": "string", "maxLength": 64 },
+        "hasPdfAttachment": { "type": "boolean" },
+        "attachmentFilename": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["sent", "failed", "config_required"] },
+        "providerMessageId": { "type": "string", "maxLength": 160 },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientEmail", "template", "hasPdfAttachment", "status", "actorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles for Owner, Employees, and Customers with strict isolation."
+    },
+    "/employeeDirectory/{employeeId}": {
+      "schema": { "$ref": "#/entities/EmployeeDirectoryIndex" },
+      "description": "Lookup index for permanent SP-EMP-XXXX Employee IDs."
+    },
+    "/employeeInvitations/{tokenHash}": {
+      "schema": { "$ref": "#/entities/EmployeeInvitation" },
+      "description": "Single-use expiring employee invitations and joining letter approvals."
+    },
+    "/aiAgents/{agentId}": {
+      "schema": { "$ref": "#/entities/AiAgent" },
+      "description": "Owner-configurable AI agents and their real execution statuses."
+    },
+    "/editingRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/EditingRequest" },
+      "description": "Manual video editing requests, raw uploads, final cuts, and revisions."
+    },
+    "/paymentRequests/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Manual UPI QR payment submissions awaiting Owner verification."
+    },
+    "/utrRegistry/{utrKey}": {
+      "schema": { "$ref": "#/entities/UtrRegistry" },
+      "description": "Unique UTR registry preventing duplicate payment submissions."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets isolated per customer and authorized staff."
+    },
+    "/aiGenerations/{genId}": {
+      "schema": { "$ref": "#/entities/AiGeneration" },
+      "description": "Customer AI Content Studio history and quota accounting."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkTask" },
+      "description": "Department and employee assigned tasks."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable company audit logs visible to Owner."
+    },
+    "/companySettings/{docId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Global company payment QR, UPI details, and subscription plans."
+    },
+    "/emailDeliveryLogs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailDeliveryLog" },
+      "description": "Immutable transactional email delivery audit logs for Owner Dashboard."
+    }
+  }
+}

@@ -1,0 +1,11 @@
+© 2026 SocialPilot AI. All Rights Reserved.
+
+PROPRIETARY SOFTWARE NOTICE
+This software and its associated source code, 3D architectural assets, workflows,
+documentation, and branding are the proprietary intellectual property of
+SocialPilot AI (Founder & Owner: Lucky Sir).
+
+Developed & Maintained by TheAegisOne (https://github.com/TheAegisOne).
+
+Unauthorized copying, redistribution, reverse engineering, or commercial use
+without explicit written permission from SocialPilot AI is strictly prohibited.

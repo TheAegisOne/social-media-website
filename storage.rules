@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email == 'lk2008ksr@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Private customer payment screenshots (Strictly Customer + Owner only)
+    match /private/payments/{customerId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == customerId || isOwner());
+      allow write: if isSignedIn()
+        && request.auth.uid == customerId
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Private video editing media (Customer, Owner, and authorized editors/managers)
+    match /private/editing/{customerId}/{requestId}/{allMedia=**} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == customerId
+        || isOwner()
+        || firestore.get(/databases/(default)/documents/editingRequests/$(requestId)).data.assignedEditorId == request.auth.uid
+        || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'manager'
+      );
+      allow write: if isSignedIn()
+        && request.resource.size <= 250 * 1024 * 1024
+        && (
+          request.auth.uid == customerId
+          || isOwner()
+          || firestore.get(/databases/(default)/documents/editingRequests/$(requestId)).data.assignedEditorId == request.auth.uid
+        );
+    }
+
+    // Official Company UPI QR Image (Readable by authenticated users, writable only by Owner)
+    match /company/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner()
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

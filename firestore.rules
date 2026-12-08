@@ -1,0 +1,396 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Safety Net: Default-deny everything not explicitly authorized
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isDesignatedOwner() {
+      return isSignedIn()
+        && request.auth.token.email == 'lk2008ksr@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner() {
+      return isDesignatedOwner() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (currentUserDoc().role == 'owner' || currentUserDoc().isSuperAdmin == true)
+        && currentUserDoc().accountStatus == 'active'
+      );
+    }
+
+    function isManager() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().role == 'manager'
+        && currentUserDoc().accountStatus == 'active';
+    }
+
+    function isSupportStaff() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().role == 'customer_support'
+        && currentUserDoc().accountStatus == 'active';
+    }
+
+    function isActiveUser() {
+      return isDesignatedOwner() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().accountStatus == 'active'
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.role in ['owner', 'manager', 'video_editor', 'social_media_manager', 'customer_support', 'customer']
+        && data.accountStatus in ['active', 'blocked', 'suspended', 'terminated']
+        && data.aiUsageCount is number && data.aiUsageCount >= 0
+        && data.aiMonthlyQuota is number && data.aiMonthlyQuota >= 0;
+    }
+
+    function isValidEditingRequest(data) {
+      return data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.instructions is string && data.instructions.size() >= 4 && data.instructions.size() <= 4000
+        && data.status in ['Pending', 'In Progress', 'Under Review', 'Revision Requested', 'Completed', 'Needs Attention']
+        && data.rawFiles is list && data.rawFiles.size() <= 20
+        && data.editedVersions is list && data.editedVersions.size() <= 20
+        && data.revisionHistory is list && data.revisionHistory.size() <= 30;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 120
+        && data.customerEmail is string && data.customerEmail.size() <= 200
+        && data.planId is string && data.planId.size() <= 64
+        && data.planName is string && data.planName.size() <= 80
+        && data.amountInr is number && data.amountInr > 0
+        && data.utrNumber is string && data.utrNumber.size() >= 6 && data.utrNumber.size() <= 64
+        && data.paymentDate is string && data.paymentDate.size() <= 40
+        && data.status in ['Pending', 'Under Review', 'Verified', 'Rejected', 'Suspicious'];
+    }
+
+    function isValidSupportTicket(data) {
+      return data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 120
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 4 && data.message.size() <= 3000
+        && data.status in ['Open', 'In Progress', 'Resolved', 'Closed']
+        && data.replies is list && data.replies.size() <= 100;
+    }
+
+    function isValidAiGeneration(data) {
+      return data.customerId is string && data.customerId.size() <= 128
+        && data.toolType is string && data.toolType.size() <= 64
+        && data.language in ['English', 'Hindi', 'Hinglish']
+        && data.length in ['Short', 'Medium', 'Long']
+        && data.topic is string && data.topic.size() <= 600
+        && data.output is string && data.output.size() <= 15000
+        && data.status in ['Completed', 'Needs Attention'];
+    }
+
+    function isValidWorkTask(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.department is string && data.department.size() <= 80
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.status in ['Pending', 'In Progress', 'Under Review', 'Revision Requested', 'Completed', 'Needs Attention'];
+    }
+
+    // --- 1. USERS (Strict PII Isolation & Anti-Privilege-Escalation) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId
+        || isOwner()
+        || isManager()
+        || existing().assignedEditorId == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        isOwner()
+        || isManager()
+        || resource.data.assignedEditorId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        isOwner()
+        || (
+          request.auth.uid == userId
+          && incoming().uid == request.auth.uid
+          && incoming().accountStatus == 'active'
+          && (
+            (incoming().role == 'customer' && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false))
+            || (isDesignatedOwner() && incoming().role == 'owner')
+            || (
+              'employeeId' in incoming()
+              && isValidId(incoming().employeeId)
+              && exists(/databases/$(database)/documents/employeeDirectory/$(incoming().employeeId))
+              && get(/databases/$(database)/documents/employeeDirectory/$(incoming().employeeId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/employeeDirectory/$(incoming().employeeId)).data.status == 'pending'
+              && get(/databases/$(database)/documents/employeeDirectory/$(incoming().employeeId)).data.role == incoming().role
+              && incoming().role in ['manager', 'video_editor', 'social_media_manager', 'customer_support']
+              && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false)
+            )
+          )
+        )
+      );
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        isOwner()
+        || (
+          isManager()
+          && existing().role == 'customer'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['assignedEditorId', 'assignedEditorName', 'assignedManagerId', 'updatedAt'])
+        )
+        || (
+          request.auth.uid == userId
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().accountStatus == existing().accountStatus
+          && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == existing().isSuperAdmin)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'onboarding', 'onboardingCompleted', 'instagramConnection',
+            'aiUsageCount', 'subscriptionStatus', 'updatedAt'
+          ])
+          && (
+            !incoming().diff(existing()).affectedKeys().hasAny(['subscriptionStatus'])
+            || incoming().subscriptionStatus == 'pending'
+          )
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // --- 2. EMPLOYEE DIRECTORY (Lookup for SP-EMP-XXXX login) ---
+    match /employeeDirectory/{employeeId} {
+      allow get: if isValidId(employeeId);
+      allow list: if isOwner();
+      allow create: if isOwner() && isValidId(employeeId);
+      allow update: if isValidId(employeeId) && (
+        isOwner()
+        || (
+          isSignedIn()
+          && existing().status == 'pending'
+          && existing().email == request.auth.token.email
+          && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'status'])
+          && incoming().uid == request.auth.uid
+          && incoming().status == 'active'
+        )
+      );
+      allow delete: if false;
+    }
+
+    // --- 3. EMPLOYEE INVITATIONS (Single-use hashed tokens) ---
+    match /employeeInvitations/{tokenHash} {
+      allow get: if isValidId(tokenHash);
+      allow list: if isOwner();
+      allow create: if isOwner() && isValidId(tokenHash);
+      allow update: if isValidId(tokenHash) && (
+        isOwner()
+        || (
+          isSignedIn()
+          && existing().status == 'pending'
+          && request.auth.token.email == existing().email
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedAt'])
+          && incoming().status == 'accepted'
+        )
+      );
+      allow delete: if false;
+    }
+
+    // --- 4. AI AGENTS WORKSPACE (Owner Configurable) ---
+    match /aiAgents/{agentId} {
+      allow get: if isActiveUser() && isValidId(agentId);
+      allow list: if isActiveUser();
+      allow create: if isOwner() && isValidId(agentId);
+      allow update: if isActiveUser() && isValidId(agentId) && (
+        isOwner()
+        || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalRuns', 'lastRunAt', 'updatedAt'])
+      );
+      allow delete: if isOwner() && isValidId(agentId);
+    }
+
+    // --- 5. MANUAL VIDEO EDITING REQUESTS ---
+    match /editingRequests/{requestId} {
+      allow get: if isActiveUser() && isValidId(requestId) && (
+        isOwner()
+        || isManager()
+        || existing().customerId == request.auth.uid
+        || existing().assignedEditorId == request.auth.uid
+      );
+
+      allow list: if isActiveUser() && (
+        isOwner()
+        || isManager()
+        || resource.data.customerId == request.auth.uid
+        || resource.data.assignedEditorId == request.auth.uid
+      );
+
+      allow create: if isActiveUser() && isValidId(requestId) && isValidEditingRequest(incoming())
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'Pending';
+
+      allow update: if isActiveUser() && isValidId(requestId) && isValidEditingRequest(incoming())
+        && incoming().customerId == existing().customerId
+        && (
+          isOwner()
+          || (
+            isManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['assignedEditorId', 'assignedEditorName', 'deadline', 'status', 'updatedAt'])
+          )
+          || (
+            existing().assignedEditorId == request.auth.uid
+            && existing().status != 'Completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['editedVersions', 'status', 'progressPercent', 'updatedAt'])
+          )
+          || (
+            existing().customerId == request.auth.uid
+            && existing().status != 'Completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revisionHistory', 'updatedAt'])
+            && incoming().status in ['Completed', 'Revision Requested']
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // --- 6. MANUAL UPI PAYMENT REQUESTS (Owner-Only Verification) ---
+    match /paymentRequests/{paymentId} {
+      allow get: if isActiveUser() && isValidId(paymentId) && (
+        isOwner() || existing().customerId == request.auth.uid
+      );
+      allow list: if isActiveUser() && (
+        isOwner() || resource.data.customerId == request.auth.uid
+      );
+      allow create: if isActiveUser() && isValidId(paymentId) && isValidPaymentRequest(incoming())
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'Pending';
+      allow update: if isOwner() && isValidId(paymentId) && isValidPaymentRequest(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().utrNumber == existing().utrNumber;
+      allow delete: if false;
+    }
+
+    // --- 7. UTR DEDUPLICATION REGISTRY ---
+    match /utrRegistry/{utrKey} {
+      allow get: if isActiveUser() && isValidId(utrKey);
+      allow list: if isOwner();
+      allow create: if isActiveUser() && isValidId(utrKey)
+        && !exists(/databases/$(database)/documents/utrRegistry/$(utrKey))
+        && incoming().customerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // --- 8. CUSTOMER SUPPORT TICKETS ---
+    match /supportTickets/{ticketId} {
+      allow get: if isActiveUser() && isValidId(ticketId) && (
+        isOwner() || isManager() || isSupportStaff() || existing().customerId == request.auth.uid
+      );
+      allow list: if isActiveUser() && (
+        isOwner() || isManager() || isSupportStaff() || resource.data.customerId == request.auth.uid
+      );
+      allow create: if isActiveUser() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'Open';
+      allow update: if isActiveUser() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().customerId == existing().customerId
+        && (
+          isOwner()
+          || isManager()
+          || isSupportStaff()
+          || (
+            existing().customerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replies', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // --- 9. AI CONTENT STUDIO GENERATIONS ---
+    match /aiGenerations/{genId} {
+      allow get: if isActiveUser() && isValidId(genId) && (
+        isOwner() || existing().customerId == request.auth.uid
+      );
+      allow list: if isActiveUser() && (
+        isOwner() || resource.data.customerId == request.auth.uid
+      );
+      allow create: if isActiveUser() && isValidId(genId) && isValidAiGeneration(incoming())
+        && incoming().customerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // --- 10. DEPARTMENT & EMPLOYEE TASKS ---
+    match /tasks/{taskId} {
+      allow get: if isActiveUser() && isValidId(taskId) && (
+        isOwner() || isManager() || existing().assignedToUid == request.auth.uid
+      );
+      allow list: if isActiveUser() && (
+        isOwner() || isManager() || resource.data.assignedToUid == request.auth.uid
+      );
+      allow create: if (isOwner() || isManager()) && isValidId(taskId) && isValidWorkTask(incoming());
+      allow update: if isActiveUser() && isValidId(taskId) && isValidWorkTask(incoming()) && (
+        isOwner()
+        || isManager()
+        || (
+          existing().assignedToUid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isOwner() && isValidId(taskId);
+    }
+
+    // --- 11. AUDIT LOGS (Append-Only, Owner Readable) ---
+    match /auditLogs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isActiveUser() && isValidId(logId)
+        && incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // --- 12. COMPANY SETTINGS (UPI QR & Plans) ---
+    match /companySettings/{docId} {
+      allow get: if isActiveUser() && docId == 'main';
+      allow list: if isOwner();
+      allow create, update: if isOwner() && docId == 'main';
+      allow delete: if false;
+    }
+
+    // --- 13. EMAIL DELIVERY LOGS (Append-Only, Owner Readable) ---
+    match /emailDeliveryLogs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isActiveUser() && isValidId(logId)
+        && incoming().actorUid == request.auth.uid
+        && incoming().recipientEmail is string && incoming().recipientEmail.size() <= 200
+        && incoming().status in ['sent', 'failed', 'config_required'];
+      allow update, delete: if false;
+    }
+  }
+}
